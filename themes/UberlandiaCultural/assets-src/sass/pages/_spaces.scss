@@ -4,6 +4,37 @@
     &.action-single {
         @include entity-single-base;
 
+        // Aba "Eventos": reaproveita a listagem de eventos, que fora da página
+        // de busca perde as margens, o fundo cinza e o espaçamento dos cards.
+        .tab-component.eventos {
+            background-color: var(--mc-gray-100);
+
+            .search__tabs--list {
+                margin: 0 auto;
+                max-width: size(1170);
+                padding: size(24) size(16) size(40);
+                width: 100%;
+
+                // Mantém o grid da listagem (sem ele as colunas voltam a ser
+                // floats e a seção colapsa) e dá a linha inteira aos cards,
+                // já que aqui não há coluna de filtros.
+                .search-list__filter {
+                    display: none;
+                }
+
+                .search-list__cards {
+                    float: none;
+                    grid-column: 1 / -1;
+                    max-width: none;
+                    width: 100%;
+                }
+
+                .occurrence-card {
+                    margin-bottom: size(16);
+                }
+            }
+        }
+
         .entity-header .entity-header__single--content {
             align-items: flex-start;
             padding-top: size(24);

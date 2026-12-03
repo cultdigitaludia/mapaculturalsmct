@@ -10,11 +10,13 @@ $this->import('
     home-feature
     home-header 
     home-map 
+    home-numbers
     home-opportunities 
     home-register
 ');
 ?>
 <home-header></home-header>
+<home-numbers></home-numbers>
 <home-opportunities></home-opportunities>
 <home-entities></home-entities>
 <home-register></home-register>

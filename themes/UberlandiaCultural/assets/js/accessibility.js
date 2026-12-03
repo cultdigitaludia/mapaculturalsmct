@@ -153,7 +153,7 @@
             setLabel(control, 'Fechar menu');
             control.setAttribute('role', 'button');
         });
-        document.querySelectorAll('.mc-header-menu-user__desktop .user, .notification-modal__menu-mobile, .clear-filter').forEach(control => {
+        document.querySelectorAll('.mc-header-menu-user__desktop .user, .notification-modal__menu-mobile, a.clear-filter').forEach(control => {
             control.setAttribute('role', 'button');
             control.tabIndex = 0;
         });
@@ -161,13 +161,6 @@
             control.setAttribute('aria-haspopup', 'true');
         });
 
-        document.querySelectorAll('.search-filter__actions-input').forEach(input => {
-            if (!input.getAttribute('aria-label')) input.setAttribute('aria-label', 'Pesquisar');
-        });
-        document.querySelectorAll('.search-filter__actions-button').forEach(button => {
-            setLabel(button, 'Executar pesquisa');
-            button.setAttribute('type', 'submit');
-        });
         document.querySelectorAll('.search-list__order select').forEach(select => {
             if (!select.getAttribute('aria-label')) select.setAttribute('aria-label', 'Ordenar resultados');
         });

@@ -4,10 +4,6 @@
     margin: 0 auto;
     max-width: 1170px;
 
-    @include mobile {
-        font-size: size(14);
-    }
-
     ul,
     li {
         margin: 0;
@@ -18,9 +14,9 @@
         align-items: center;
         display: flex;
         flex-wrap: wrap;
-        gap: size(5);
+        gap: size(10);
         max-width: size(1170);
-        padding: size(16) size(10) size(8);
+        padding: size(13) size(10) size(8);
         position: absolute;
         width: 100%;
         z-index: 1;
@@ -31,7 +27,7 @@
         display: flex;
         list-style: none;
         position: relative;
-        overflow: hidden;
+        min-width: 0;
 
         @media (max-width: size(800)) {
             display: none;
@@ -42,19 +38,15 @@
             }
 
             &::before {
-                content: url('https://api.iconify.design/fe/arrow-left.svg?width=16&height=16');
-                height: size(16);
-                margin-inline-end: size(5);
-                width: size(16);
+                margin-inline: size(3) size(7);
+                transform: rotate(225deg);
             }
         }
 
         @media (min-width: size(801)) {
             &::after {
-                content: url('https://api.iconify.design/fe/arrow-right.svg?width=18&height=18');
-                height: size(18);
-                margin-inline-start: size(5);
-                width: size(18);
+                margin-inline-start: size(9);
+                transform: rotate(45deg);
             }
 
             &:last-child::after {
@@ -63,8 +55,34 @@
         }
     }
 
+    li::before,
+    li::after {
+        content: '';
+        flex: 0 0 auto;
+        width: size(5);
+        height: size(5);
+        border-top: 1px solid currentColor;
+        border-right: 1px solid currentColor;
+        color: var(--mc-low-500);
+    }
+
+    @media (max-width: size(800)) {
+        li::after {
+            display: none;
+        }
+    }
+
+    @media (min-width: size(801)) {
+        li::before {
+            display: none;
+        }
+    }
+
     li:last-child {
-        font-weight: bold;
+        a {
+            color: var(--mc-low-700);
+            font-weight: 600;
+        }
 
         &::after {
             content: none;
@@ -72,14 +90,24 @@
     }
 
     a {
-        color: inherit;
+        color: var(--mc-low-500);
         text-decoration: none;
-        text-transform: uppercase;
-        font-size: size(14);
+        font-size: size(13);
+        line-height: 1.5;
         white-space: nowrap;
         max-width: size(400);
         overflow: hidden;
         text-overflow: ellipsis;
+
+        &:hover,
+        &:focus-visible {
+            text-decoration: underline;
+            text-underline-offset: .2em;
+        }
+
+        &:focus-visible {
+            outline-offset: -1px;
+        }
     }
 
     &__hasCover {
@@ -89,49 +117,17 @@
             padding: size(8) size(10) size(60);
         }
 
-        li {
-            @media (max-width: size(800)) {
-                &::before {
-                    content: url('https://api.iconify.design/fe/arrow-left.svg?color=white&width=16&height=16');
-                    margin-inline-end: size(5);
-                }
-            }
-
-            @media (min-width: size(801)) {
-                &::after {
-                    content: url('https://api.iconify.design/fe/arrow-right.svg?color=white&width=18&height=18');
-                    margin-inline-start: size(5);
-                }
-            }
+        a,
+        li:last-child a,
+        li::before,
+        li::after {
+            color: inherit;
         }
     }
 }
 
-// Comportamento nas páginas de edição das entidades
-.action-edit {
-    .mc-breadcrumb {
-        &__hasCover {
-            ul {
-                background: transparent;
-                color: black;
-                padding: size(8) size(10);
-            }
-
-            li {
-                @media (max-width: size(800)) {
-                    &::before {
-                        content: url('https://api.iconify.design/fe/arrow-left.svg?width=16&height=16');
-                        margin-inline-end: size(5);
-                    }
-                }
-
-                @media (min-width: size(801)) {
-                    &::after {
-                        content: url('https://api.iconify.design/fe/arrow-right.svg?width=18&height=18');
-                        margin-inline-start: size(5);
-                    }
-                }
-            }
-        }
-    }
+.action-edit .mc-breadcrumb__hasCover ul {
+    background: transparent;
+    color: var(--mc-low-700);
+    padding: size(8) size(10);
 }
