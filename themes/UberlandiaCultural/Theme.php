@@ -68,6 +68,18 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
         // (o filtro de cada seção só oferece os tipos da própria seção).
         $this->jsObject['config']['sectionSpaceTypes'] = ['turismo' => self::TURISMO_SPACE_TYPES];
 
+        // As buscas de ocorrências ("Eventos acontecendo", mapa e listagem de
+        // eventos) usam o cache de resultados do Doctrine por até
+        // app.eventsCache.lifetime. Sem invalidação, um evento novo ou editado
+        // some do período mais consultado ("próximos 30 dias") até o cache
+        // expirar. O cache de resultados fica direto no adaptador do mscache,
+        // por isso a limpeza é feita nele.
+        $app->hook('entity(<<Event|EventOccurrence>>).<<save|remove>>:after', function () use ($app) {
+            if ($app->config['app.useEventsCache'] ?? false) {
+                $app->mscache->adapter->clear();
+            }
+        });
+
         $app->hook('API.<<*>>(space).params', function (&$params) {
             if (!isset($params['@secao'])) {
                 return;

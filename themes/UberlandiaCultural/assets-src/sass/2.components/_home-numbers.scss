@@ -1,0 +1,185 @@
+@use '../0.settings/mixins' as *;
+
+.home-numbers {
+    background: var(--mc-gray-100);
+    padding: size(28) size(16);
+
+    &__grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        max-width: size(1170);
+        margin: 0 auto;
+        padding: size(20) 0;
+        border-radius: var(--mc-border-radius-sm);
+        background: var(--mc-white);
+        list-style: none;
+    }
+
+    &__item {
+        --number-color: var(--mc-events-700);
+
+        display: flex;
+
+        &--agent {
+            --number-color: var(--mc-agents-700);
+        }
+
+        &--space {
+            --number-color: var(--mc-spaces-700);
+        }
+
+        + .home-numbers__item {
+            border-inline-start: 1px solid var(--mc-gray-300);
+        }
+    }
+
+    // O item inteiro leva à listagem correspondente.
+    &__link {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: size(18);
+        padding: size(12) clamp(1.25rem, 3vw, 2.5rem);
+        border-radius: var(--mc-border-radius-xs);
+        color: inherit;
+        text-decoration: none;
+
+        &:hover .home-numbers__label {
+            text-decoration: underline;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--mc-primary-500);
+            outline-offset: 2px;
+        }
+    }
+
+    &__icon {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        width: size(56);
+        height: size(56);
+        border-radius: 50%;
+        background: var(--number-color);
+        color: var(--mc-white);
+
+        .iconify {
+            width: size(28);
+            height: size(28);
+        }
+    }
+
+    &__text {
+        display: flex;
+        flex-direction: column;
+        gap: size(4);
+        min-width: 0;
+    }
+
+    strong {
+        display: block;
+        margin-block-end: size(4);
+        color: var(--number-color);
+        font-size: clamp(2.25rem, 3.6vw, 3rem);
+        font-weight: 800;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+
+        // "+" passa a ideia de volume ("mais de"); fica na mesma linha de base
+        // do número, um pouco menor.
+        span {
+            margin-inline-end: size(2);
+            font-size: .6em;
+            font-weight: 700;
+        }
+    }
+
+    &__label {
+        font-size: size(16);
+        font-weight: 600;
+        line-height: 1.3;
+    }
+
+    // Destaque do mês em Eventos: selo na cor da seção, abaixo do rótulo.
+    &__badge {
+        align-self: flex-start;
+        margin-top: size(4);
+        padding: size(3) size(10);
+        border-radius: var(--mc-border-radius-pill);
+        background: var(--number-color);
+        color: var(--mc-white);
+        font-size: size(13);
+        font-weight: 700;
+        line-height: size(18);
+        white-space: nowrap;
+    }
+
+    // Tablet: três colunas estreitas; o ícone sobe para cima do número.
+    @media (min-width: size(641)) and (max-width: size(1000)) {
+        &__link {
+            flex-direction: column;
+            align-items: flex-start;
+            gap: size(12);
+        }
+    }
+
+    // Celular: uma linha por número, com ícone à esquerda.
+    @media (max-width: size(640)) {
+        padding: size(20) size(16);
+
+        &__grid {
+            grid-template-columns: 1fr;
+            padding: size(4) size(16);
+        }
+
+        &__icon {
+            width: size(40);
+            height: size(40);
+
+            .iconify {
+                width: size(22);
+                height: size(22);
+            }
+        }
+
+        &__item + &__item {
+            border-inline-start: 0;
+            border-block-start: 1px solid var(--mc-gray-300);
+        }
+
+        &__link {
+            flex-direction: row;
+            align-items: center;
+            gap: size(14);
+            padding: size(14) 0;
+        }
+
+        &__text {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            align-items: baseline;
+            column-gap: size(10);
+            row-gap: size(2);
+        }
+
+        strong {
+            grid-row: span 2;
+            align-self: center;
+            margin: 0;
+            min-width: 3.2ch;
+            font-size: size(30);
+        }
+
+        &__label {
+            font-size: size(15);
+        }
+
+        &__badge {
+            grid-column: 2;
+            justify-self: start;
+            margin-top: size(2);
+        }
+    }
+}

@@ -350,13 +350,7 @@ dl.metadata__id > dd {
     .search-filter__actions-input {
         flex: 1 1 0;
         min-width: 0;
-        width: auto;
-    }
-
-    .search-filter__actions-button {
-        flex: 0 0 44px;
-        min-width: 44px;
-        width: 44px;
+        width: 100%;
     }
 
     .search-filter__actions-form-btn {
