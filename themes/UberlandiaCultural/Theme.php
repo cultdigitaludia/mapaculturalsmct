@@ -251,6 +251,15 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
 .home-header__content { min-height: 600px; }
 .home-header__main { display: none !important; }
 .main-footer__reg { background-color: #0055A5 !important; }
+/* Abaixo de 1683px, os 600px de altura cortariam as laterais da capa (1745x622). */
+@media (min-width: 768.02px) and (max-width: 1683px) {
+    .home-header__content {
+        aspect-ratio: 1745 / 622;
+        min-height: 0 !important;
+        padding: 0 !important;
+    }
+    .home-header__background .img { min-width: 0 !important; }
+}
 @media (max-width: 768px) {
     .home-header__content {
         aspect-ratio: 1070 / 1338;
