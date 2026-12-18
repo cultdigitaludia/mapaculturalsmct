@@ -302,6 +302,28 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
     }
 
     /**
+     * Configuração de autenticação que pode ir para o navegador.
+     *
+     * A configuração completa contém segredos (client_secret, chave secreta do
+     * reCAPTCHA, salt). Por isso a lista é do que é permitido: um campo novo só
+     * chega à página se for incluído aqui.
+     */
+    function getPublicAuthConfig(array $config): array {
+        $strategies = [];
+        foreach ((array) ($config['strategies'] ?? []) as $name => $strategy) {
+            $strategies[$name] = array_intersect_key(
+                (array) $strategy,
+                array_flip(['visible', 'button_text'])
+            );
+        }
+
+        return [
+            'google-recaptcha-sitekey' => $config['google-recaptcha-sitekey'] ?? false,
+            'strategies' => (object) $strategies,
+        ];
+    }
+
+    /**
      * Texto de apresentação de cada seção, usado no topo das listagens
      * (componente search) e nos cards da página inicial (home-entities).
      * "tip" e "link" apontam a seção vizinha, para quem procurava outra coisa.
