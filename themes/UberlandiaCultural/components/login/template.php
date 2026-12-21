@@ -109,7 +109,7 @@ $this->import('
                     <div class="col-12 header">
                         <label class="header__title"> <?= i::__('Alteração de senha') ?> </label>
                         <mc-icon name="circle-checked" class="header__icon"></mc-icon>
-                        <label class="header__label"> <?= i::__('Enviamos as instruções de alteração de senha para seu e-mail.') ?> </label>
+                        <label class="header__label"> <?= i::__('Se houver uma conta com este e-mail, enviaremos as instruções de alteração de senha.') ?> </label>
                     </div>
 
                     <button class="col-12 button button--primary button--large button--md" type="submit"> <?= i::__('Não recebi o e-mail') ?> </button>
