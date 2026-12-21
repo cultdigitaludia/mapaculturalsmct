@@ -63,6 +63,27 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             ];
         });
 
+        // Troca o identificador da sessão ao autenticar, para que um PHPSESSID
+        // conhecido antes do login não dê acesso à conta (fixação de sessão). Os
+        // dados são preservados e a sessão antiga é apagada. Usa auth.login porque
+        // auth.successful, no login por senha, só roda depois da resposta enviada.
+        $renew_session = function () use ($app) {
+            if (session_status() !== PHP_SESSION_ACTIVE) {
+                return;
+            }
+            if (headers_sent() || !session_regenerate_id(true)) {
+                $app->log->warning('Sessão não renovada na autenticação.');
+            }
+        };
+        $app->hook('auth.login', function ($user = null) use ($renew_session) {
+            if ($user) {
+                $renew_session();
+            }
+        });
+        // No retorno do Google, o Opauth grava a identidade na sessão antes do
+        // auth.login: sem renovar aqui, a sessão antiga já estaria autenticada.
+        $app->hook('<<GET|POST>>(auth.google):before', $renew_session);
+
         // Seções Turismo × Espaços: as listagens enviam "@secao" na consulta e a
         // API restringe os tipos. Se o usuário filtrou tipos, vale o filtro dele
         // (o filtro de cada seção só oferece os tipos da própria seção).
