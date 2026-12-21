@@ -2,6 +2,8 @@
 namespace UberlandiaCultural;
 use MapasCulturais\i;
 use MapasCulturais\App;
+use OpportunityWorkplan\Entities\Delivery;
+use OpportunityWorkplan\Entities\Goal;
 /**
  * @method void import(string $components) Importa lista de componentes Vue. * 
  */
@@ -93,6 +95,8 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             $types = implode(',', self::TURISMO_SPACE_TYPES);
             $params['type'] = $secao === 'turismo' ? "IN({$types})" : "!IN({$types})";
         });
+
+        $this->protectOpenRoutes();
 
         $app->hook('search-spaces-initial-pseudo-query', function (&$initial_pseudo_query) {
             $initial_pseudo_query['@secao'] = 'espacos';
@@ -299,6 +303,122 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
                 ['MapasCulturais\Entities\Space']
             )
         );
+    }
+
+    /**
+     * Exige permissão em rotas que o núcleo executa sem verificar quem pede.
+     *
+     * Cada rota passa a cobrar a permissão que o próprio núcleo usa para o mesmo
+     * dado em rotas vizinhas, então gestores (inclusive delegados), avaliadores e
+     * donos continuam com o acesso que já tinham nas telas.
+     */
+    protected function protectOpenRoutes(): void {
+        $app = App::i();
+
+        // Registro inexistente ou id inválido responde 404
+        $find = function (string $entity, $id) use ($app) {
+            $id = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2147483647]]);
+            $entity = $id ? $app->repo($entity)->find($id) : null;
+            if (!$entity) {
+                $app->pass();
+            }
+            return $entity;
+        };
+
+        // Barra visitante e quem não tem a permissão
+        $require = function ($controller, string $entity, $id, string $permission) use ($find) {
+            $controller->requireAuthentication();
+            $find($entity, $id)->checkPermission($permission);
+        };
+
+        // Sincronizar ou importar inscrições entre fases altera a oportunidade
+        $app->hook('ALL(opportunity.<<syncRegistrations|importPreviousPhaseRegistrations>>):before', function () use ($require) {
+            $require($this, 'Opportunity', $this->urlData['id'] ?? null, '@control');
+        });
+
+        // Plano de trabalho: mesma permissão da ficha de inscrição que o exibe
+        $app->hook('GET(workplan.index):before', function () use ($require) {
+            $require($this, 'Registration', $this->data['id'] ?? null, 'view');
+        });
+
+        // Editar o plano: mesma permissão de editar a inscrição naquele momento. O
+        // núcleo grava metas e entregas pelo id recebido, então cada uma precisa
+        // pertencer ao plano da própria inscrição.
+        $app->hook('POST(workplan.save):before', function () use ($app, $find, $require) {
+            $registration_id = $this->data['registrationId'] ?? null;
+            $require($this, 'Registration', $registration_id, 'modify');
+
+            $check_plan = function ($workplan) use ($app, $registration_id) {
+                if ($workplan->registration->id != $registration_id) {
+                    $app->pass();
+                }
+            };
+            foreach ($this->data['workplan']['goals'] ?? [] as $goal) {
+                if (!empty($goal['id'])) {
+                    $check_plan($find(Goal::class, $goal['id'])->workplan);
+                }
+                foreach ($goal['deliveries'] ?? [] as $delivery) {
+                    if (!empty($delivery['id'])) {
+                        $check_plan($find(Delivery::class, $delivery['id'])->goal->workplan);
+                    }
+                }
+            }
+        });
+
+        $app->hook('DELETE(workplan.goal):before', function () use ($find) {
+            $this->requireAuthentication();
+            $goal = $find(Goal::class, $this->data['id'] ?? null);
+            $goal->workplan->registration->checkPermission('modify');
+        });
+
+        $app->hook('DELETE(workplan.delivery):before', function () use ($find) {
+            $this->requireAuthentication();
+            $delivery = $find(Delivery::class, $this->data['id'] ?? null);
+            $delivery->goal->workplan->registration->checkPermission('modify');
+        });
+
+        // Equipe de suporte: mesma permissão da tela e da rota que a configuram
+        $app->hook('GET(support.getAgentsRelation):before', function () use ($require) {
+            $require($this, 'Opportunity', $this->urlData['opportunityId'] ?? null, '@control');
+        });
+
+        $app->hook('GET(support.supportConfig):before', function () use ($require) {
+            $require($this, 'Opportunity', $this->urlData['id'] ?? null, '@control');
+        });
+
+        // Exportar planilha: mesma permissão da tela que oferece cada exportação.
+        // As tabelas de agentes, espaços etc. só aparecem para admin.
+        $app->hook('POST(spreadsheets.entities):before', function () use ($app) {
+            $this->requireAuthentication();
+            if (!$app->user->is('admin')) {
+                $this->errorJson(i::__('Permissão negada'), 403);
+            }
+        });
+
+        $app->hook('POST(spreadsheets.<<registrations|evaluations>>):before', function () use ($app, $require) {
+            $this->requireAuthentication();
+            if (($this->data['ownerType'] ?? null) !== 'opportunity') {
+                $app->pass();
+            }
+            $require($this, 'Opportunity', $this->data['ownerId'] ?? null, '@control');
+        });
+
+        // Planilhas exportadas são arquivos privados: mesma permissão do download
+        $app->hook('GET(spreadsheets.filesByGroup):before', function () use ($app, $require) {
+            $entity = ucfirst((string) ($this->data['entityType'] ?? ''));
+            if (!in_array($entity, ['Agent', 'Space', 'Event', 'Project', 'Opportunity', 'User'], true)) {
+                $this->requireAuthentication();
+                $app->pass();
+            }
+            $require($this, $entity, $this->data['id'] ?? null, 'viewPrivateFiles');
+        });
+
+        // Consulta de usuário por e-mail: restrita como as outras da API de usuários
+        $app->hook('API(user.getId):before', function () use ($app) {
+            if (!$app->user->is('admin')) {
+                $this->errorJson(i::__('Permissão negada'), 403);
+            }
+        });
     }
 
     /**
