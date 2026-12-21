@@ -169,6 +169,8 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             $iconset['notification-bell'] = 'material-symbols:notifications-rounded';
         });
 
+        $this->hideInternalTeam();
+
         // Espaços legados sem país selecionado usam a visualização internacional,
         // que oculta endereço e mapa de visitantes quando publicLocation é nulo.
         // O mapa só aparece com coordenadas definidas: (0,0) é "sem localização"
@@ -470,6 +472,197 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
                 'link' => ['label' => i::__('Veja a seção Eventos'), 'url' => $app->createUrl('search', 'events')],
             ],
         ];
+    }
+
+    /**
+     * Comissão de avaliação e equipe de suporte só saem do servidor para quem tem
+     * @control da oportunidade. Os demais recebem apenas o próprio vínculo.
+     *
+     * A limpeza atua sobre o resultado já montado para a requisição. O cache que os
+     * usuários compartilham guarda só as linhas do banco, então nada se mistura.
+     */
+    protected function hideInternalTeam(): void {
+        $app = App::i();
+
+        $app->hook('mapas.printJsObject:before', function () {
+            /** @var Theme $this */
+            foreach ($this->jsObject as $key => $value) {
+                $this->jsObject[$key] = $this->withoutInternalTeam($value);
+            }
+
+            $config = $this->jsObject['config'] ?? [];
+
+            // Aba "Avaliadores" da inscrição: a tela só a mostra para gestores, mas a
+            // lista e as avaliações iam na página do inscrito.
+            if (isset($config['registrationEvaluationTab'])) {
+                foreach ($config['registrationEvaluationTab'] as $key => $by_phase) {
+                    foreach ($by_phase as $opportunity_id => $data) {
+                        if (!$this->controlsOpportunity($opportunity_id)) {
+                            $config['registrationEvaluationTab'][$key][$opportunity_id] = [];
+                        }
+                    }
+                }
+            }
+
+            // Lista de avaliações: o filtro por avaliador só existe para gestores.
+            if (isset($config['opportunityEvaluationsTable']) && ($entity = $this->controller->requestedEntity)) {
+                $opportunity = $this->getOpportunityFromEntity($entity);
+                if (!$opportunity || !$this->controlsOpportunity($opportunity->id)) {
+                    $user_id = App::i()->user->id;
+                    $table = &$config['opportunityEvaluationsTable'];
+                    $table['committee'] = array_values(array_filter(
+                        $table['committee'],
+                        fn ($item) => in_array($item['value'], ['all', $user_id], true)
+                    ));
+                    $table['valuersMetadata'] = array_intersect_key($table['valuersMetadata'], [$user_id => true]);
+                    unset($table);
+                }
+            }
+
+            $this->jsObject['config'] = $config;
+        });
+
+        $theme = $this;
+
+        // Cobre as listagens e as consultas aninhadas (inscrição, projeto) de qualquer rota.
+        $app->hook('ApiQuery(<<*Opportunity|EvaluationMethodConfiguration|Registration>>).findResult', function (&$result) use ($theme) {
+            $result = $theme->withoutInternalTeam($result);
+        });
+
+        $app->hook('API.findOne(<<*>>).result', function ($api_params, &$result) use ($theme) {
+            $result = $theme->withoutInternalTeam($result);
+        });
+
+        $app->hook('API(opportunity.phases):before', function () use ($app, $theme) {
+            /** @var \MapasCulturais\Controllers\Opportunity $this */
+            if ($opportunity = $app->repo('Opportunity')->find($this->data['@opportunity'] ?? 0)) {
+                $this->json($theme->withoutInternalTeam($opportunity->phases));
+            }
+        });
+
+        // A API de avaliações não verifica permissão: entregava pareceres e avaliadores a
+        // qualquer visitante. Nenhuma tela a consulta; cada um lê só as próprias avaliações.
+        $app->hook('API.<<find|findOne>>(registrationevaluation).params', function (&$api_params) use ($app) {
+            if ($app->user->is('admin')) {
+                return;
+            }
+            foreach (array_keys($api_params) as $key) {
+                if (strtolower($key) === '@or') {
+                    unset($api_params[$key]);
+                }
+            }
+            $api_params['user'] = 'EQ(' . (int) $app->user->id . ')';
+        });
+
+        $app->hook('GET(support.list):before', function () {
+            /** @var \Support\Controller $this */
+            $this->requireAuthentication();
+            $this->entityClassName = \MapasCulturais\Entities\Opportunity::class;
+            $opportunity = $this->requestedEntity;
+            if ($opportunity && !$opportunity->isSupportUser(App::i()->user)) {
+                $opportunity->checkPermission('@control');
+            }
+        });
+    }
+
+    protected function controlsOpportunity($id): bool {
+        $app = App::i();
+        $opportunity = $id ? $app->repo('Opportunity')->find($id) : null;
+        if (!$opportunity) {
+            return false;
+        }
+
+        // Algumas rotas consultam com o controle de acesso desligado, e aí canUser()
+        // responde sempre sim. Aqui vale a permissão real de quem está logado.
+        $disabled = 0;
+        while (!$app->isAccessControlEnabled()) {
+            $app->enableAccessControl();
+            $disabled++;
+        }
+
+        try {
+            return $opportunity->canUser('@control');
+        } finally {
+            while ($disabled-- > 0) {
+                $app->disableAccessControl();
+            }
+        }
+    }
+
+    /**
+     * Copia os dados de saída sem a comissão (todos os grupos da configuração de
+     * avaliação), a equipe de suporte (grupo @support da oportunidade) e a lista de
+     * avaliadores da inscrição. Os outros grupos de agentes relacionados não mudam.
+     */
+    function withoutInternalTeam($data) {
+        $is_object = $data instanceof \stdClass;
+        if (!$is_object && !is_array($data)) {
+            return $data;
+        }
+
+        $app = App::i();
+        $node = array_map(fn ($value) => $this->withoutInternalTeam($value), (array) $data);
+        $type = $node['@entityType'] ?? null;
+        $id = $node['id'] ?? null;
+
+        $relations = array_intersect(['agentRelations', 'relatedAgents'], array_keys(array_filter($node)));
+        if ($relations && in_array($type, ['opportunity', 'evaluationmethodconfiguration'])) {
+            $is_committee = $type === 'evaluationmethodconfiguration';
+            if ($is_committee) {
+                $configuration = $id ? $app->repo('EvaluationMethodConfiguration')->find($id) : null;
+                $id = $configuration ? $configuration->opportunity->id : null;
+            }
+
+            if (!$this->controlsOpportunity($id)) {
+                foreach ($relations as $key) {
+                    $groups = (array) $node[$key];
+                    foreach ($groups as $group => $items) {
+                        // getAgentRelations() devolve a lista sem agrupar
+                        $is_list = !is_array($items);
+                        $group_name = $is_list ? ($items->group ?? null) : $group;
+                        if (!$is_committee && $group_name !== '@support') {
+                            continue;
+                        }
+                        $own = array_values(array_filter($is_list ? [$items] : $items, fn ($item) => $this->isOwnRelation($item)));
+                        if (!$own) {
+                            unset($groups[$group]);
+                        } elseif (!$is_list) {
+                            $groups[$group] = $own;
+                        }
+                    }
+                    $node[$key] = array_is_list((array) $node[$key]) ? array_values($groups) : $groups;
+                }
+            }
+        }
+
+        $valuers = array_intersect(
+            ['valuers', 'valuersExceptionsList', 'valuersIncludeList', 'valuersExcludeList'],
+            array_keys($node)
+        );
+        if ($valuers && $type === 'registration') {
+            $registration = $id ? $app->repo('Registration')->find($id) : null;
+            if (!$registration || !$this->controlsOpportunity($registration->opportunity->id)) {
+                foreach ($valuers as $key) {
+                    $node[$key] = $key === 'valuers' ? array_intersect_key((array) $node[$key], [$app->user->id => true]) : null;
+                }
+            }
+        }
+
+        return $is_object ? (object) $node : $node;
+    }
+
+    /** O item (relação ou agente, como entidade ou já convertido) é do usuário logado? */
+    protected function isOwnRelation($item): bool {
+        $app = App::i();
+        if ($app->user->is('guest')) {
+            return false;
+        }
+
+        $agent = is_array($item) ? ($item['agent'] ?? $item) : ($item->agent ?? $item);
+        $agent_id = is_array($agent) ? ($agent['id'] ?? null) : ($agent->id ?? null);
+        $agent = $agent_id ? $app->repo('Agent')->find($agent_id) : null;
+
+        return $agent && $agent->user && $agent->user->id === $app->user->id;
     }
 
     function addDocumentMetas() {
