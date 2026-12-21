@@ -1,8 +1,8 @@
 diff --git a/Provider.php b/Provider.php
-index 477a745..d524b4e 100644
+index 57130a4..5764656 100644
 --- a/Provider.php
 +++ b/Provider.php
-@@ -537,6 +537,9 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -722,6 +722,9 @@ class Provider extends \MapasCulturais\AuthProvider {
          $hasErrors = false;
  
          $cpf = $app->request->post('cpf');
@@ -12,7 +12,7 @@ index 477a745..d524b4e 100644
          $email = filter_var( $app->request->post('email') , FILTER_SANITIZE_EMAIL);
          $pass = $app->request->post('password');
          $pass_v = $app->request->post('confirm_password');
-@@ -563,31 +566,32 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -748,31 +751,32 @@ class Provider extends \MapasCulturais\AuthProvider {
          // validates cpf only if login by cpf is enabled
          if($config['enableLoginByCPF']) {
  
@@ -62,7 +62,151 @@ index 477a745..d524b4e 100644
                      $hasErrors = true;
                  }
              }
-@@ -996,6 +1000,34 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -877,7 +881,7 @@ class Provider extends \MapasCulturais\AuthProvider {
+             $user->save(true); 
+             $app->enableAccessControl();
+             
+-            $this->middlewareLoginAttempts(true); //tira o BAN de login do usuario
++            $this->middlewareLoginAttempts(true, $user); //tira o BAN de login do usuario
+ 
+             return [ 
+                 'success' => true
+@@ -892,15 +896,11 @@ class Provider extends \MapasCulturais\AuthProvider {
+     
+     function recover() {
+         $app = App::i();
+-        $config = $app->_config;
+         $email = filter_var($app->request->post('email'), FILTER_VALIDATE_EMAIL);
+-        $user = $app->repo("User")->findOneBy(array('email' => $email));
++        $user = $this->getUserFromDB($email);
+ 
+-        $hasErrors = false;
+         $errors = [
+-            'captcha' => [],
+-            'email' => [],
+-            'sendEmail' => []
++            'captcha' => []
+         ];
+         
+         if (!$this->verifyRecaptcha2()) {
+@@ -911,25 +911,50 @@ class Provider extends \MapasCulturais\AuthProvider {
+             ];
+         }
+         
+-        if (!$user) {
+-            array_push($errors['email'], i::__('Email não encontrado', 'multipleLocal'));
+-            $hasErrors = true;
++        // A resposta é a mesma com ou sem conta, para não revelar quem é cadastrado.
++        // O envio fica para depois dela, para o tempo de resposta também não revelar.
++        if ($user) {
++            register_shutdown_function(function () use ($user) {
++                $this->sendRecoverEmail($user);
++            });
+         }
+ 
+-        if (!$hasErrors) {
++        return [
++            'success' => true
++        ];
++    }
++
++    protected function sendRecoverEmail(Entities\User $user) {
++        $app = App::i();
++
++        $stage = 'preparação';
++        try {
++            ignore_user_abort(true);
++            if (session_status() === PHP_SESSION_ACTIVE) {
++                session_write_close();
++            }
++            if (function_exists('fastcgi_finish_request')) {
++                fastcgi_finish_request();
++            }
++
+             // generate the hash
+             $source = rand(3333, 8888);
+             $cut = rand(10, 30);
+             $string = $this->hashPassword($source);
+             $token = substr($string, $cut, 20);
+             
+-            // save hash and created time
++            $stage = 'gravação';
+             $app->disableAccessControl();
+-            $user->setMetadata('recover_token', $token);
+-            $user->setMetadata('recover_token_time', time());
+-            $user->saveMetadata();
+-            $app->em->flush();
+-            $app->enableAccessControl();
++            try {
++                $user->setMetadata('recover_token', $token);
++                $user->setMetadata('recover_token_time', time());
++                $user->saveMetadata();
++                $app->em->flush();
++            } finally {
++                $app->enableAccessControl();
++            }
++
++            $stage = 'envio';
+             
+             
+             // build recover URL
+@@ -962,28 +987,17 @@ class Provider extends \MapasCulturais\AuthProvider {
+             $app->applyHook('multipleLocalAuth.recoverEmailSubject', [&$email_subject]);
+             $app->applyHook('multipleLocalAuth.recoverEmailBody', [&$content]);
+             
+-            if ($app->createAndSendMailMessage([
++            if (!$app->createAndSendMailMessage([
+                     'from' => $app->config['mailer.from'],
+                     'to' => $user->email,
+                     'subject' => $email_subject,
+                     'body' => $content
+                 ])) {
+-                    
+-                return [ 
+-                    'success' => true
+-                ];
+-            } else {
+-                array_push($errors['sendEmail'], i::__('Erro ao enviar email de recuperação. Entre em contato com os administradors do site.', 'multipleLocal'));
+-                return [ 
+-                    'success' => false,
+-                    'errors' => $errors
+-                ];
++                $app->log->error('Falha no envio do e-mail de recuperação de senha.');
+             }
+-        } else {
+-            return [ 
+-                'success' => false,
+-                'errors' => $errors
+-            ];
++        } catch (\Throwable $e) {
++            // A mensagem da exceção pode conter dados da conta ou do e-mail.
++            $app->log->error("Falha na etapa de {$stage} da recuperação de senha (" . get_class($e) . ").");
+         }
+     }
+ 
+@@ -1022,6 +1036,7 @@ class Provider extends \MapasCulturais\AuthProvider {
+             $app->enableAccessControl();
+             $user->save(true);
+             $app->em->flush();
++            $this->middlewareLoginAttempts(true, $user); // encerra o bloqueio de login
+             return [
+                 'success' => true
+             ];
+@@ -1214,11 +1229,11 @@ class Provider extends \MapasCulturais\AuthProvider {
+     }
+ 
+     //cria um metadata que bloqueia o usuario por 'X minutos' se tentar se logar 'TENTATIVAS' e não conseguir
+-    function middlewareLoginAttempts($deleteBlockedTime = false) {
++    function middlewareLoginAttempts($deleteBlockedTime = false, $user = null) {
+ 
+         $app = App::i();
+         $email = $app->request->post('email');
+-        $user = $app->repo("User")->findOneBy(array('email' => $email));
++        $user = $user ?: $app->repo("User")->findOneBy(array('email' => $email));
+ 
+         $config = $this->_config;
+         $numberloginAttemp = $config['numberloginAttemp'];
+@@ -1289,6 +1304,34 @@ class Provider extends \MapasCulturais\AuthProvider {
      
      }
  
@@ -97,7 +241,70 @@ index 477a745..d524b4e 100644
      function doLogin() {
          $app = App::i();
          $config = $this->_config;
-@@ -1146,8 +1178,7 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -1331,10 +1374,6 @@ class Provider extends \MapasCulturais\AuthProvider {
+             $cpf = preg_replace("/(\d{3}).?(\d{3}).?(\d{3})-?(\d{2})/", "$1.$2.$3-$4", $cpf);
+             $cpf2 = preg_replace( '/[^0-9]/is', '', $cpf );
+             $foundAgent = $app->repo("AgentMeta")->findBy(['key' => $metadataFieldCpf, 'value' => [$cpf,$cpf2]]);
+-            if(!$foundAgent) {
+-                array_push($errors['login'], i::__('CPF ou senha incorreta, tente novamente!', 'multipleLocal'));
+-                $hasErrors = true;
+-            }
+ 
+             //cria um array com os agentes que estão com status == 1, pois o usuario pode ter, por exemplo, 3 agentes, mas 2 estão com status == 0
+             $activeAgents  = [];
+@@ -1363,8 +1402,10 @@ class Provider extends \MapasCulturais\AuthProvider {
+                 $hasErrors = true;
+             }
+ 
+-            $user = $app->repo("User")->findOneBy(array('id' => $foundAgent[0]->owner->user->id));
+-            if($user->profile->id != $foundAgent[0]->owner->id) {
++            // Sem agente, a checagem comum abaixo devolve a mensagem de login inválido.
++            $agent = $foundAgent[0]->owner ?? null;
++            $user = $agent ? $agent->user : null;
++            if ($user && $user->profile->id != $agent->id) {
+                 array_push($errors['login'], i::__('CPF ou senha incorreta. Utilize o CPF do seu agente principal.', 'multipleLocal'));
+                 $hasErrors = true;
+             }
+@@ -1399,7 +1440,11 @@ class Provider extends \MapasCulturais\AuthProvider {
+             //verifica se o metadata 'timeBlockedloginAttempMetadata' existe e é maior que o tempo de agora, se for, então o usuario ta bloqueado te tentar fazer login
+             if(isset($user) && intval($user->getMetadata(self::$timeBlockedloginAttempMetadata) >= time()) ) {
+                 array_push($errors['login'], i::__("Login bloqueado, tente novamente em ".intval($timeBlockedloginAttemp/60)." minutos ou resete a sua senha.", 'multipleLocal'));
+-                $hasErrors = true;
++                // Sem conferir a senha: a resposta não pode indicar se ela está certa.
++                return [
++                    'success' => false,
++                    'errors' => $errors
++                ];
+             }
+             
+             if ($emailToCheck != $emailToLogin) {
+@@ -1414,7 +1459,7 @@ class Provider extends \MapasCulturais\AuthProvider {
+ 
+             if (password_verify($pass, $savedPass)) {
+                 if (AccountLifecycleService::shouldOfferTrashRestore($hasErrors, (int) $userToLogin->status, \MapasCulturais\Entity::STATUS_TRASH)) {
+-                    $this->middlewareLoginAttempts(true);
++                    $this->middlewareLoginAttempts(true, $user);
+                     AccountLifecycleService::storePendingTrashRestore((int) $userToLogin->id);
+ 
+                     return AccountLifecycleService::buildAccountInTrashLoginResult(
+@@ -1423,10 +1468,13 @@ class Provider extends \MapasCulturais\AuthProvider {
+                     );
+                 }
+ 
+-                $this->middlewareLoginAttempts(true);
+-                $this->authenticateUser($userToLogin);
++                // Com erro (CPF duplicado, e-mail não confirmado), a senha certa não autentica.
++                if (!$hasErrors) {
++                    $this->middlewareLoginAttempts(true, $user);
++                    $this->authenticateUser($userToLogin);
++                }
+             } else {
+-                $this->middlewareLoginAttempts();
++                $this->middlewareLoginAttempts(false, $user);
+                 array_push($errors['login'], i::__('Usuário ou senha inválidos.', 'multipleLocal'));
+                 $hasErrors = true;
+             }
+@@ -1563,8 +1611,7 @@ class Provider extends \MapasCulturais\AuthProvider {
              $pass = $app->request->post('password');
                          
              $cpf = $app->request->post('cpf');
