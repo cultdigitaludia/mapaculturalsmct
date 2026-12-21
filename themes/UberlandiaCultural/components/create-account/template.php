@@ -30,7 +30,7 @@ $taxonomies = $app->getRegisteredTaxonomies("MapasCulturais\Entities\Agent");
     <mc-card v-if="!created" class="no-title">        
         <template #content> 
             <div class="create-account__timeline">
-                <mc-stepper :steps="arraySteps" disable-navigation no-labels></mc-stepper>
+                <mc-stepper :steps="arraySteps" :step="step" disable-navigation no-labels></mc-stepper>
             </div>
 
             <!-- First step -->
