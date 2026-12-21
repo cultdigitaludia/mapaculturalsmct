@@ -52,6 +52,20 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
         $this->enqueueScript('app-v2', 'opportunity-edit-tabs', 'js/opportunity-edit-tabs.js');
         $this->assetManager->publishFolder('img');
 
+        // O MultipleLocalAuth troca a senha e o e-mail de qualquer conta por estas rotas
+        // sem conferir login nem permissão. Só admin pode usá-las, e apenas sobre os
+        // usuários que ele administra.
+        $app->hook('POST(auth.<<adminchangeuserpassword|adminchangeuseremail>>):before', function () use ($app) {
+            /** @var \MapasCulturais\Controllers\Auth $this */
+            $this->requireAuthentication();
+
+            $email = $app->request->post('email');
+            $user = is_string($email) && $email !== '' ? $app->auth->getUserFromDB($email) : null;
+            if (!$app->user->is('admin') || !$user || !$user->canUser('modify')) {
+                $this->errorJson(['password' => [\MapasCulturais\i::__('Você não tem permissão para executar esta ação.')]], 403);
+            }
+        });
+
         // Configuração compartilhada dos mapas Leaflet (sensibilidade do zoom e
         // ícones padrão publicados pelo tema), carregada só em páginas com mapa.
         $app->hook('component(<<mc-map|subsite-config-map>>):before', function () {
