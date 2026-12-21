@@ -232,6 +232,25 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             <?php
         });
 
+        // O núcleo responde user/history e user/events sem exigir login (a chamada
+        // a requireAuthentication() está comentada em Controllers\User), expondo o
+        // histórico de ações e os eventos de qualquer pessoa. Aqui vale a mesma
+        // permissão das rotas vizinhas (relateds*Control): "modify", ou seja, a
+        // própria pessoa ou quem a administra. Usuário inexistente e sem permissão
+        // dão a mesma resposta, para não revelar quais existem.
+        $app->hook('GET(user.<<history|events>>):before', function () use ($app) {
+            /** @var \MapasCulturais\Controllers\User $this */
+            $this->requireAuthentication();
+
+            $user_id = filter_var($this->getData['userId'] ?? null, FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 1, 'max_range' => 2147483647],
+            ]);
+            $user = $user_id ? $app->repo('User')->find($user_id) : null;
+            if (!$user || !$user->canUser('modify')) {
+                $app->pass();
+            }
+        });
+
         $app->hook('panel.nav', function (&$navItems) {
             $iconsByRoute = [
                 'panel/opportunities' => 'panel-opportunities',
