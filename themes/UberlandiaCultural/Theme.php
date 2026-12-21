@@ -8,6 +8,19 @@ use MapasCulturais\App;
 class Theme extends \MapasCulturais\Themes\BaseV2\Theme
 {
     /**
+     * Metadados do usuário que nunca podem ir para o navegador: hash da senha e
+     * tokens de recuperação, verificação e exclusão da conta (MultipleLocalAuth
+     * e DeleteAccount). Nenhum componente do front-end usa esses campos.
+     */
+    const USER_SECRET_METADATA = [
+        'localAuthenticationPassword',
+        'recover_token',
+        'recover_token_time',
+        'tokenVerifyAccount',
+        'deleteAccountToken',
+    ];
+
+    /**
      * Tipos de espaço da seção Turismo ("onde ir e o que usar como visitante").
      * A seção Espaços ("onde a cultura acontece") lista todos os demais tipos,
      * de modo que cada espaço aparece em uma única seção.
@@ -294,6 +307,28 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
         });
         $app->hook('view.render(<<*>>):before', function() use($app) {
             $this->addDocumentMetas();
+        });
+
+        // O núcleo envia todos os metadados do usuário ao navegador, sem filtrar
+        // senha e tokens. São três caminhos: $MAPAS.user (jsonSerialize),
+        // $MAPAS.requestedEntity nas páginas de usuário e a API de usuários.
+        // O filtro fica nas saídas, e não no ApiQuery, porque a recuperação de
+        // senha lê recover_token_time por ele.
+        $secret_metadata = array_flip(self::USER_SECRET_METADATA);
+        $app->hook('entity(User).jsonSerialize', function (&$result) use ($secret_metadata) {
+            $result = array_diff_key($result, $secret_metadata);
+        });
+        $app->hook('view.requestedEntity(User).result', function (&$result) use ($secret_metadata) {
+            $result = array_diff_key($result, $secret_metadata);
+        });
+        $app->hook('API.<<find|findOne>>(user).result', function ($api_params, &$result) use ($secret_metadata) {
+            if (!is_array($result)) {
+                return;
+            }
+            // findOne devolve um usuário; find devolve uma lista deles
+            $result = array_is_list($result)
+                ? array_map(fn ($user) => is_array($user) ? array_diff_key($user, $secret_metadata) : $user, $result)
+                : array_diff_key($result, $secret_metadata);
         });
     }
 
