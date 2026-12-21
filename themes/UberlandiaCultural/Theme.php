@@ -84,6 +84,21 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
         // auth.login: sem renovar aqui, a sessão antiga já estaria autenticada.
         $app->hook('<<GET|POST>>(auth.google):before', $renew_session);
 
+        // Ao sair, o núcleo só remove as chaves de login. Aqui a sessão é apagada no
+        // servidor e o cookie expira no navegador.
+        $app->hook('auth.logout:after', function () {
+            if (session_status() !== PHP_SESSION_ACTIVE) {
+                return;
+            }
+            if (!headers_sent()) {
+                $cookie = session_get_cookie_params();
+                unset($cookie['lifetime']);
+                setcookie(session_name(), '', ['expires' => 1] + $cookie);
+            }
+            $_SESSION = [];
+            session_destroy();
+        });
+
         // Seções Turismo × Espaços: as listagens enviam "@secao" na consulta e a
         // API restringe os tipos. Se o usuário filtrou tipos, vale o filtro dele
         // (o filtro de cada seção só oferece os tipos da própria seção).
