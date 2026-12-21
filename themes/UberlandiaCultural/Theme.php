@@ -252,6 +252,32 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             $this->render('turismo', ['initial_pseudo_query' => $initial_pseudo_query]);
         });
 
+        // Senha, tokens, bloqueio de login e vínculo com o provedor só mudam pelos fluxos
+        // de autenticação, que gravam por código. As rotas de edição do usuário (POST usa
+        // a mesma do PUT) ignoram esses campos; sem isso, uma sessão aberta basta para
+        // trocar a senha sem informar a atual. Os setters não diferenciam maiúsculas.
+        $app->hook('<<PATCH|PUT>>(user.single):data', function (&$data) {
+            $protected = array_map('strtolower', [
+                'localAuthenticationPassword',
+                'recover_token',
+                'recover_token_time',
+                'tokenVerifyAccount',
+                'deleteAccountToken',
+                'accountIsActive',
+                'loginAttemp',
+                'timeBlockedloginAttemp',
+                'forcePasswordChange',
+                'pendingTrashRestoreConfirm',
+                'authUid',
+                'authProvider',
+            ]);
+            foreach (array_keys((array) $data) as $field) {
+                if (in_array(strtolower((string) $field), $protected, true)) {
+                    unset($data[$field]);
+                }
+            }
+        });
+
         $app->hook('template(<<*>>.head):end', function () {
             echo '<style>
 @font-face {
