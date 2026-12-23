@@ -51,6 +51,12 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
     {
         return __DIR__;
     }
+    function __construct(\MapasCulturais\AssetManager $asset_manager)
+    {
+        parent::__construct($asset_manager);
+        $this->protectEmbeddedTools();
+    }
+
     function _init()
     {
         $app = App::i();
@@ -396,6 +402,15 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             $this->addDocumentMetas();
         });
 
+        $this->hideUserSecrets();
+    }
+
+    /**
+     * Retira senha e tokens de tudo o que sai para o navegador.
+     */
+    protected function hideUserSecrets(): void {
+        $app = App::i();
+
         // O núcleo envia todos os metadados do usuário ao navegador, sem filtrar
         // senha e tokens. São três caminhos: $MAPAS.user (jsonSerialize),
         // $MAPAS.requestedEntity nas páginas de usuário e a API de usuários.
@@ -416,6 +431,61 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             $result = array_is_list($result)
                 ? array_map(fn ($user) => is_array($user) ? array_diff_key($user, $secret_metadata) : $user, $result)
                 : array_diff_key($result, $secret_metadata);
+        });
+    }
+
+    /**
+     * Nas telas embutidas (/embedtools) o núcleo troca o tema pelo BaseV1 antes de
+     * chamar register() e _init(), que então não rodam neste tema. As proteções que
+     * valem para elas são registradas aqui, a partir do construtor.
+     */
+    protected function protectEmbeddedTools(): void {
+        // Mesma condição usada pelo núcleo (BaseV1EmbedTools\Module)
+        if (strpos($_SERVER['REQUEST_URI'] ?? '/', '/embedtools') !== 0) {
+            return;
+        }
+        $app = App::i();
+
+        $this->hideUserSecrets();
+        $this->hideInternalTeam();
+
+        // O layout padrão usa componentes que o BaseV1 não tem: a página de erro
+        // quebrava, e todo 403 ou 404 destas telas virava 500.
+        $app->hook('view.render(site/error-<<403|404|500>>):before', function () {
+            $this->controller->layout = 'embedtools-error';
+        });
+
+        // Telas do suporte: o núcleo consulta se a pessoa é do suporte, mas ignora a
+        // resposta. Mesma regra da rota support.list.
+        $app->hook('GET(embedtools.<<sopportlist|supporteditview>>):before', function () use ($app) {
+            $this->requireAuthentication();
+            if ($this->action === 'supporteditview') {
+                $this->entityClassName = \MapasCulturais\Entities\Registration::class;
+            }
+            if (!$entity = $this->requestedEntity) {
+                $app->pass();
+            }
+            $opportunity = $entity instanceof \MapasCulturais\Entities\Registration ? $entity->opportunity : $entity;
+            if (!$opportunity->isSupportUser($app->user)) {
+                $opportunity->checkPermission('@control');
+            }
+        });
+
+        // Lista de avaliações: o núcleo quebra se a oportunidade ou o avaliador não
+        // existir ou se a fase não tiver avaliação configurada.
+        $app->hook('GET(embedtools.evaluationlist):before', function () use ($app) {
+            $this->requireAuthentication();
+            $opportunity = $this->requestedEntity;
+            $user_id = $this->data['user'] ?? null;
+            if (!$opportunity || !$opportunity->evaluationMethodConfiguration) {
+                $app->pass();
+            }
+            if ($user_id && $user_id !== 'all' && $user_id != $app->user->id) {
+                $opportunity->checkPermission('@control');
+                if (!$app->repo('User')->find((int) $user_id)) {
+                    $app->pass();
+                }
+            }
         });
     }
 
@@ -622,11 +692,12 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
      */
     protected function hideInternalTeam(): void {
         $app = App::i();
+        $theme = $this;
 
-        $app->hook('mapas.printJsObject:before', function () {
-            /** @var Theme $this */
+        // Nas telas embutidas $this é o tema BaseV1: os métodos deste tema vêm de $theme
+        $app->hook('mapas.printJsObject:before', function () use ($theme) {
             foreach ($this->jsObject as $key => $value) {
-                $this->jsObject[$key] = $this->withoutInternalTeam($value);
+                $this->jsObject[$key] = $theme->withoutInternalTeam($value);
             }
 
             $config = $this->jsObject['config'] ?? [];
@@ -636,7 +707,7 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             if (isset($config['registrationEvaluationTab'])) {
                 foreach ($config['registrationEvaluationTab'] as $key => $by_phase) {
                     foreach ($by_phase as $opportunity_id => $data) {
-                        if (!$this->controlsOpportunity($opportunity_id)) {
+                        if (!$theme->controlsOpportunity($opportunity_id)) {
                             $config['registrationEvaluationTab'][$key][$opportunity_id] = [];
                         }
                     }
@@ -645,8 +716,8 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
 
             // Lista de avaliações: o filtro por avaliador só existe para gestores.
             if (isset($config['opportunityEvaluationsTable']) && ($entity = $this->controller->requestedEntity)) {
-                $opportunity = $this->getOpportunityFromEntity($entity);
-                if (!$opportunity || !$this->controlsOpportunity($opportunity->id)) {
+                $opportunity = $theme->getOpportunityFromEntity($entity);
+                if (!$opportunity || !$theme->controlsOpportunity($opportunity->id)) {
                     $user_id = App::i()->user->id;
                     $table = &$config['opportunityEvaluationsTable'];
                     $table['committee'] = array_values(array_filter(
@@ -660,8 +731,6 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
 
             $this->jsObject['config'] = $config;
         });
-
-        $theme = $this;
 
         // Cobre as listagens e as consultas aninhadas (inscrição, projeto) de qualquer rota.
         $app->hook('ApiQuery(<<*Opportunity|EvaluationMethodConfiguration|Registration>>).findResult', function (&$result) use ($theme) {
@@ -704,7 +773,7 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
         });
     }
 
-    protected function controlsOpportunity($id): bool {
+    function controlsOpportunity($id): bool {
         $app = App::i();
         $opportunity = $id ? $app->repo('Opportunity')->find($id) : null;
         if (!$opportunity) {
