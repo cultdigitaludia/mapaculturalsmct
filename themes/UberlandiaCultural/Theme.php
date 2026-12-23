@@ -649,6 +649,17 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             $require($this, 'Opportunity', $this->urlData['opportunityId'] ?? null, '@control');
         });
 
+        // O núcleo quebra com agente de suporte ainda sem permissões definidas
+        $app->hook('GET(support.settings):before', function () use ($find, $require) {
+            $id = $this->data['id'] ?? null;
+            $require($this, 'Opportunity', $id, '@control');
+            foreach ($find('Opportunity', $id)->agentRelations as $relation) {
+                if ($relation->group === '@support' && $relation->metadata === null) {
+                    $relation->metadata = [];
+                }
+            }
+        });
+
         $app->hook('GET(support.supportConfig):before', function () use ($require) {
             $require($this, 'Opportunity', $this->urlData['id'] ?? null, '@control');
         });
