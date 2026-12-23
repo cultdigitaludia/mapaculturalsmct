@@ -1,5 +1,5 @@
 diff --git a/Provider.php b/Provider.php
-index 57130a4..5764656 100644
+index 57130a4..ccb30b1 100644
 --- a/Provider.php
 +++ b/Provider.php
 @@ -722,6 +722,9 @@ class Provider extends \MapasCulturais\AuthProvider {
@@ -12,7 +12,7 @@ index 57130a4..5764656 100644
          $email = filter_var( $app->request->post('email') , FILTER_SANITIZE_EMAIL);
          $pass = $app->request->post('password');
          $pass_v = $app->request->post('confirm_password');
-@@ -748,31 +751,32 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -748,31 +751,33 @@ class Provider extends \MapasCulturais\AuthProvider {
          // validates cpf only if login by cpf is enabled
          if($config['enableLoginByCPF']) {
  
@@ -44,7 +44,8 @@ index 57130a4..5764656 100644
 -                }
 +                $normalizedDocument = strtoupper(preg_replace('/[^A-Z0-9]/i', '', (string) $cpf));
 +                $metadataKeys = implode(', ', array_map([$conn, 'quote'], array_unique([$metadataFieldCpf, 'cpf'])));
-+                $documentValues = implode(', ', array_map([$conn, 'quote'], array_unique([$cpf, $normalizedDocument])));
++                $formattedDocument = $this->mask($normalizedDocument, $documentType === 'cnpj' ? '##.###.###/####-##' : '###.###.###-##');
++                $documentValues = implode(', ', array_map([$conn, 'quote'], array_unique([$cpf, $normalizedDocument, $formattedDocument])));
 +                // SQL bruto retorna arrays, não entidades com a relação "owner".
 +                // Filtra o status do agente diretamente na consulta.
 +                $existAgent = $conn->fetchAll("
@@ -62,7 +63,7 @@ index 57130a4..5764656 100644
                      $hasErrors = true;
                  }
              }
-@@ -877,7 +881,7 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -877,7 +882,7 @@ class Provider extends \MapasCulturais\AuthProvider {
              $user->save(true); 
              $app->enableAccessControl();
              
@@ -71,7 +72,7 @@ index 57130a4..5764656 100644
  
              return [ 
                  'success' => true
-@@ -892,15 +896,11 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -892,15 +897,11 @@ class Provider extends \MapasCulturais\AuthProvider {
      
      function recover() {
          $app = App::i();
@@ -89,7 +90,7 @@ index 57130a4..5764656 100644
          ];
          
          if (!$this->verifyRecaptcha2()) {
-@@ -911,25 +911,50 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -911,25 +912,50 @@ class Provider extends \MapasCulturais\AuthProvider {
              ];
          }
          
@@ -150,7 +151,7 @@ index 57130a4..5764656 100644
              
              
              // build recover URL
-@@ -962,28 +987,17 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -962,28 +988,17 @@ class Provider extends \MapasCulturais\AuthProvider {
              $app->applyHook('multipleLocalAuth.recoverEmailSubject', [&$email_subject]);
              $app->applyHook('multipleLocalAuth.recoverEmailBody', [&$content]);
              
@@ -184,7 +185,7 @@ index 57130a4..5764656 100644
          }
      }
  
-@@ -1022,6 +1036,7 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -1022,6 +1037,7 @@ class Provider extends \MapasCulturais\AuthProvider {
              $app->enableAccessControl();
              $user->save(true);
              $app->em->flush();
@@ -192,7 +193,7 @@ index 57130a4..5764656 100644
              return [
                  'success' => true
              ];
-@@ -1214,11 +1229,11 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -1214,11 +1230,11 @@ class Provider extends \MapasCulturais\AuthProvider {
      }
  
      //cria um metadata que bloqueia o usuario por 'X minutos' se tentar se logar 'TENTATIVAS' e não conseguir
@@ -206,7 +207,7 @@ index 57130a4..5764656 100644
  
          $config = $this->_config;
          $numberloginAttemp = $config['numberloginAttemp'];
-@@ -1289,6 +1304,34 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -1289,6 +1305,34 @@ class Provider extends \MapasCulturais\AuthProvider {
      
      }
  
@@ -241,35 +242,78 @@ index 57130a4..5764656 100644
      function doLogin() {
          $app = App::i();
          $config = $this->_config;
-@@ -1331,10 +1374,6 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -1323,18 +1367,20 @@ class Provider extends \MapasCulturais\AuthProvider {
+         $pass = $app->request->post('password');
+ 
+         // verifica se esta habilitado 'enableLoginByCPF' em conf.php && esta tentando fazer login com CPF
+-        if ($this->validateCPF($email) && $config['enableLoginByCPF']) {
++        // CNPJ primeiro: sem as letras, um CNPJ alfanumérico pode parecer um CPF válido
++        $documentLabel = strpos($email, '@') === false && $this->validateCNPJ($email) ? 'CNPJ' : ($this->validateCPF($email) ? 'CPF' : null);
++        if ($documentLabel && $config['enableLoginByCPF']) {
+ 
+             // LOGIN COM CPF
+             $metadataFieldCpf = $this->getMetadataFieldCpfFromConfig(); 
+             $cpf = $email;
              $cpf = preg_replace("/(\d{3}).?(\d{3}).?(\d{3})-?(\d{2})/", "$1.$2.$3-$4", $cpf);
              $cpf2 = preg_replace( '/[^0-9]/is', '', $cpf );
-             $foundAgent = $app->repo("AgentMeta")->findBy(['key' => $metadataFieldCpf, 'value' => [$cpf,$cpf2]]);
+-            $foundAgent = $app->repo("AgentMeta")->findBy(['key' => $metadataFieldCpf, 'value' => [$cpf,$cpf2]]);
 -            if(!$foundAgent) {
 -                array_push($errors['login'], i::__('CPF ou senha incorreta, tente novamente!', 'multipleLocal'));
 -                $hasErrors = true;
--            }
++            if ($documentLabel === 'CNPJ') {
++                $cpf2 = strtoupper(preg_replace('/[^A-Z0-9]/i', '', $email));
++                $cpf = $this->mask($cpf2, '##.###.###/####-##');
+             }
++            $foundAgent = $app->repo("AgentMeta")->findBy(['key' => $metadataFieldCpf, 'value' => [$cpf,$cpf2]]);
  
              //cria um array com os agentes que estão com status == 1, pois o usuario pode ter, por exemplo, 3 agentes, mas 2 estão com status == 0
              $activeAgents  = [];
-@@ -1363,8 +1402,10 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -1354,18 +1400,28 @@ class Provider extends \MapasCulturais\AuthProvider {
+             }
+ 
+             if(count($active_agent_users) > 1) {
+-                array_push($errors['login'], i::__('Você possui 2 ou mais agente com o mesmo CPF! Por favor entre em contato com o suporte.', 'multipleLocal'));
++                array_push($errors['login'], str_replace('CPF', $documentLabel, i::__('Você possui 2 ou mais agente com o mesmo CPF! Por favor entre em contato com o suporte.', 'multipleLocal')));
+                 $hasErrors = true;
+             }
+             
+             if(count($foundAgent) > 1 && count($active_agent_users) == 0){
+-                array_push($errors['login'], i::__('Você possui 2 ou mais agentes inativos com o mesmo CPF! Por favor entre em contato com o suporte.', 'multipleLocal'));
++                array_push($errors['login'], str_replace('CPF', $documentLabel, i::__('Você possui 2 ou mais agentes inativos com o mesmo CPF! Por favor entre em contato com o suporte.', 'multipleLocal')));
                  $hasErrors = true;
              }
  
 -            $user = $app->repo("User")->findOneBy(array('id' => $foundAgent[0]->owner->user->id));
 -            if($user->profile->id != $foundAgent[0]->owner->id) {
+-                array_push($errors['login'], i::__('CPF ou senha incorreta. Utilize o CPF do seu agente principal.', 'multipleLocal'));
 +            // Sem agente, a checagem comum abaixo devolve a mensagem de login inválido.
 +            $agent = $foundAgent[0]->owner ?? null;
++            // O mesmo documento pode estar em mais de um agente do usuário: vale o do perfil
++            foreach ($foundAgent as $agentMeta) {
++                if ($agentMeta->owner->user->profile->id == $agentMeta->owner->id) {
++                    $agent = $agentMeta->owner;
++                    break;
++                }
++            }
 +            $user = $agent ? $agent->user : null;
-+            if ($user && $user->profile->id != $agent->id) {
-                 array_push($errors['login'], i::__('CPF ou senha incorreta. Utilize o CPF do seu agente principal.', 'multipleLocal'));
++            // O CNPJ fica num agente coletivo, que não é o perfil do usuário
++            if ($user && $documentLabel === 'CPF' && $user->profile->id != $agent->id) {
++                array_push($errors['login'], str_replace('CPF', $documentLabel, i::__('CPF ou senha incorreta. Utilize o CPF do seu agente principal.', 'multipleLocal')));
                  $hasErrors = true;
              }
-@@ -1399,7 +1440,11 @@ class Provider extends \MapasCulturais\AuthProvider {
+         } else {
+@@ -1399,22 +1455,28 @@ class Provider extends \MapasCulturais\AuthProvider {
              //verifica se o metadata 'timeBlockedloginAttempMetadata' existe e é maior que o tempo de agora, se for, então o usuario ta bloqueado te tentar fazer login
              if(isset($user) && intval($user->getMetadata(self::$timeBlockedloginAttempMetadata) >= time()) ) {
                  array_push($errors['login'], i::__("Login bloqueado, tente novamente em ".intval($timeBlockedloginAttemp/60)." minutos ou resete a sua senha.", 'multipleLocal'));
 -                $hasErrors = true;
+-            }
+-            
+-            if ($emailToCheck != $emailToLogin) {
+-                // Skeleton key check if user is admin
+-                if ($user->is('admin')) {
+-                    $userToLogin = $this->getUserFromDB($emailToLogin);
+-                }            
 +                // Sem conferir a senha: a resposta não pode indicar se ela está certa.
 +                return [
 +                    'success' => false,
@@ -277,17 +321,26 @@ index 57130a4..5764656 100644
 +                ];
              }
              
-             if ($emailToCheck != $emailToLogin) {
-@@ -1414,7 +1459,7 @@ class Provider extends \MapasCulturais\AuthProvider {
+             $meta = self::$passMetaName;
+             $savedPass = $user->getMetadata($meta);
  
              if (password_verify($pass, $savedPass)) {
++                // Só consultar o destino depois de autenticar o administrador.
++                if ($emailToCheck !== $emailToLogin && $user->is('admin')) {
++                    $userToLogin = $this->getUserFromDB($emailToLogin);
++                    if (!$userToLogin) {
++                        $errors['login'][] = i::__('Usuário ou senha inválidos.', 'multipleLocal');
++                        return ['success' => false, 'errors' => $errors];
++                    }
++                }
++
                  if (AccountLifecycleService::shouldOfferTrashRestore($hasErrors, (int) $userToLogin->status, \MapasCulturais\Entity::STATUS_TRASH)) {
 -                    $this->middlewareLoginAttempts(true);
 +                    $this->middlewareLoginAttempts(true, $user);
                      AccountLifecycleService::storePendingTrashRestore((int) $userToLogin->id);
  
                      return AccountLifecycleService::buildAccountInTrashLoginResult(
-@@ -1423,10 +1468,13 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -1423,10 +1485,13 @@ class Provider extends \MapasCulturais\AuthProvider {
                      );
                  }
  
@@ -304,7 +357,7 @@ index 57130a4..5764656 100644
                  array_push($errors['login'], i::__('Usuário ou senha inválidos.', 'multipleLocal'));
                  $hasErrors = true;
              }
-@@ -1563,8 +1611,7 @@ class Provider extends \MapasCulturais\AuthProvider {
+@@ -1563,8 +1628,7 @@ class Provider extends \MapasCulturais\AuthProvider {
              $pass = $app->request->post('password');
                          
              $cpf = $app->request->post('cpf');
@@ -314,3 +367,41 @@ index 57130a4..5764656 100644
  
              // generate the token hash
              $source = rand(3333, 8888);
+@@ -1989,7 +2053,9 @@ class Provider extends \MapasCulturais\AuthProvider {
+ 
+             //cpf
+             $cpf = (isset($response['auth']['info']['cpf']) && $response['auth']['info']['cpf'] != "") ? $this->mask($response['auth']['info']['cpf'], '###.###.###-##') : null;
+-            if (!empty($cpf)) {
++            // O perfil é sempre individual, exigido nas inscrições: o CNPJ vai para um coletivo
++            $isCnpj = $this->validateCNPJ($response['auth']['info']['cpf'] ?? '');
++            if (!empty($cpf) && !$isCnpj) {
+                 $metadataFieldCpf = $this->getMetadataFieldCpfFromConfig();
+                 $agent->$metadataFieldCpf =  $cpf;
+             }
+@@ -2003,12 +2069,26 @@ class Provider extends \MapasCulturais\AuthProvider {
+             
+             $user->save(true);
+ 
++            if ($isCnpj) {
++                $collective = new Entities\Agent($user, 2);
++                $collective->name = $agent->name;
++                $collective->shortDescription = $agent->shortDescription;
++                $collective->terms['area'] = $agent->terms['area'];
++                $collective->status = $agent->status;
++                $collective->emailPrivado = $user->email;
++                $collective->{$this->getMetadataFieldCpfFromConfig()} = $this->mask($response['auth']['info']['cpf'], '##.###.###/####-##');
++                $collective->save(true);
++            }
++
+             if(!$conn->fetchScalar("SELECT profile_id FROM usr where id = {$user->id}")) {
+                 throw new Exception("Error create agent");
+             }
+             
+             $user->createPermissionsCacheForUsers([$user]);
+             $agent->createPermissionsCacheForUsers([$user]);
++            if ($isCnpj) {
++                $collective->createPermissionsCacheForUsers([$user]);
++            }
+ 
+             $app->em->commit();
+ 
