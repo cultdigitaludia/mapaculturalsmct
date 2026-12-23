@@ -142,9 +142,21 @@ sudo ./init-letsencrypt.sh
 # 4. Subir
 sudo ./start.sh
  
-# 5. Para atualizar o core do Mapas Culturais
+# 5. Para publicar as alterações que estão na main
 sudo ./update.sh
 ```
+
+### Versão do Mapas Culturais
+
+A versão do núcleo é fixa e fica na primeira linha de `docker/Dockerfile`. O
+`update.sh` não muda de versão sozinho. Para atualizar:
+
+1. Em uma branch própria, troque a versão no `docker/Dockerfile`.
+2. O tema copia os estilos do BaseV2. Compare o `assets-src/sass` oficial das duas
+   versões, traga as diferenças para o tema e recompile o CSS.
+3. Confira no ambiente local, no computador e no celular, as páginas de detalhe e de
+   edição, o painel, as inscrições e o login.
+4. Só então faça o merge e rode o `update.sh` em produção.
  
 ---
  
