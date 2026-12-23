@@ -30,7 +30,21 @@ O arquivo `MultipleLocalAuth-uberlandia.patch` adiciona ao plugin oficial:
   controle de acesso mesmo em caso de erro.
   A busca passa a ignorar maiúsculas, como no login. O texto da tela fica no
   componente `login` do tema;
-- fim do bloqueio de login quando o administrador troca a senha do usuário.
+- fim do bloqueio de login quando o administrador troca a senha do usuário;
+- ao entrar como outro usuário, destino inexistente recebe a resposta de login
+  inválido, sem iniciar sessão. O destino só é consultado depois de conferida a senha
+  do administrador;
+- login por CNPJ, numérico ou com letras, com ou sem pontuação. O plugin oficial só
+  reconhece CPF e tratava o CNPJ como e-mail. O CNPJ pode estar em um agente que não é
+  o principal da conta; o CPF continua valendo só no agente principal;
+- quando o mesmo usuário tem o documento em mais de um agente, vale o do perfil, também
+  no login por CPF;
+- cadastro com CNPJ cria o perfil individual, que o núcleo exige nas inscrições, e um
+  agente coletivo com o CNPJ. Antes gravava o CNPJ no campo de CPF do individual. A
+  preservação das letras fica no `Theme.php` do tema, porque quem as apagava era o
+  núcleo;
+- verificação de documento repetido também com o número formatado, que é como o
+  núcleo o grava.
 
 Arquivo afetado: `Provider.php`.
 

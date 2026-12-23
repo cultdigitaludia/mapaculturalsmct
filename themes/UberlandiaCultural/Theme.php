@@ -493,6 +493,18 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
     {
         $app = App::i();
 
+        // O núcleo apaga as letras do CNPJ alfanumérico ao gravar, ler e validar
+        $app->hook('app.register:after', function () {
+            foreach ([1, 2] as $type) {
+                $definitions = $this->getRegisteredMetadata(\MapasCulturais\Entities\Agent::class, $type);
+                foreach (['documento', 'cnpj'] as $key) {
+                    if ($definition = $definitions[$key] ?? null) {
+                        Theme::keepAlphanumericCnpj($definition);
+                    }
+                }
+            }
+        });
+
         // Registra a taxonomia Status do Espaço Turístico
         $app->registerTaxonomy(
             'MapasCulturais\Entities\Space',
@@ -505,6 +517,59 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
                 ['MapasCulturais\Entities\Space']
             )
         );
+    }
+
+    /**
+     * Formata o CNPJ que contém letras. Retorna null para qualquer outro valor.
+     */
+    static function formatAlphanumericCnpj($value): ?string {
+        $cnpj = is_string($value) ? strtoupper(preg_replace('/[^A-Z0-9]/i', '', $value)) : '';
+        if (!preg_match('/^(?=.*[A-Z])[A-Z0-9]{12}[0-9]{2}$/', $cnpj)) {
+            return null;
+        }
+        return preg_replace('/^(.{2})(.{3})(.{3})(.{4})(.{2})$/', '$1.$2.$3/$4-$5', $cnpj);
+    }
+
+    /**
+     * Confere os dígitos verificadores (módulo 11) do CNPJ numérico ou alfanumérico.
+     */
+    static function isValidCnpj($value): bool {
+        $cnpj = strtoupper(preg_replace('/[^A-Z0-9]/i', '', (string) $value));
+        if (!preg_match('/^[A-Z0-9]{12}[0-9]{2}$/', $cnpj) || preg_match('/^(.)\1{13}$/', $cnpj)) {
+            return false;
+        }
+        foreach ([12, 13] as $length) {
+            $sum = 0;
+            for ($i = 0; $i < $length; $i++) {
+                $sum += (ord($cnpj[$i]) - 48) * (($length - 1 - $i) % 8 + 2);
+            }
+            if ((int) $cnpj[$length] !== ($sum % 11 < 2 ? 0 : 11 - $sum % 11)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Preserva o CNPJ com letras num campo de documento. Os demais valores seguem
+     * o tratamento do núcleo.
+     */
+    static function keepAlphanumericCnpj(\MapasCulturais\Definitions\Metadata $definition): void {
+        foreach (['serialize', 'unserialize'] as $method) {
+            $original = $definition->$method;
+            if (!is_callable($original)) {
+                continue;
+            }
+            $definition->$method = function ($value, $entity = null, $def = null) use ($original) {
+                // Chamado sempre: também sincroniza documento, cpf e cnpj
+                $result = $original($value, $entity, $def);
+                return Theme::formatAlphanumericCnpj($value) ?? $result;
+            };
+        }
+        if ($message = $definition->_validations['v::cnpj()'] ?? null) {
+            unset($definition->_validations['v::cnpj()']);
+            $definition->_validations['\\UberlandiaCultural\\Theme::isValidCnpj($value)'] = $message;
+        }
     }
 
     /**
