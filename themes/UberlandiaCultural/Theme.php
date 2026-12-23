@@ -468,6 +468,12 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             $require($this, 'Opportunity', $this->urlData['id'] ?? null, '@control');
         });
 
+        // Imprimir inscrição: sem permissão responde 403 e inexistente, 404. Prioridade
+        // menor que 10 para rodar antes dos hooks do núcleo, que quebram sem inscrição.
+        $app->hook('GET(registration.registrationPrint):before', function () use ($require) {
+            $require($this, 'Registration', $this->urlData['id'] ?? null, 'view');
+        }, 1);
+
         // Plano de trabalho: mesma permissão da ficha de inscrição que o exibe
         $app->hook('GET(workplan.index):before', function () use ($require) {
             $require($this, 'Registration', $this->data['id'] ?? null, 'view');
