@@ -1,0 +1,109 @@
+// Ajustes de Uberlândia sobre as páginas de detalhe do MapasCulturais 7.9.
+// A estrutura delas vem de pages/_agents (.single-1), igual à oficial; manter aqui
+// só o que é nosso facilita incorporar as próximas atualizações.
+$detail-entities: (
+    'agent': ('agents', var(--mc-low-500)),
+    'space': ('spaces', var(--mc-high-500)),
+    'event': ('events', var(--mc-high-500)),
+    'project': ('projects', var(--mc-high-500)),
+    'opportunity': ('opportunities', var(--mc-high-500)),
+);
+
+@each $controller, $config in $detail-entities {
+    $color: var(--mc-#{nth($config, 1)}-500);
+    $text: nth($config, 2);
+
+    .controller-#{$controller}.action-single .single-1 {
+        // Áreas de atuação, linguagens e tags como etiquetas na cor da entidade
+        .entity-terms .mc-tag-list ul {
+            display: flex;
+            flex-wrap: wrap;
+            gap: size(8);
+
+            li {
+                background-color: $color !important;
+                border-radius: var(--mc-border-radius-pill);
+                color: $text !important;
+                font-size: size(12);
+                font-weight: 600;
+                line-height: size(16);
+                margin: 0;
+                padding: size(6) size(12);
+                text-transform: none;
+
+                &::before,
+                &::after {
+                    content: none;
+                }
+
+                * {
+                    color: inherit !important;
+                    font-size: inherit;
+                    font-weight: inherit;
+                    text-transform: none;
+                }
+            }
+        }
+
+        .entity-header__type-badge {
+            color: $text;
+        }
+
+        // Tipo e ID, que o padrão oficial esconde
+        .entity-header .entity-header__single--content .metadata {
+            column-gap: size(16);
+            display: flex;
+            flex-wrap: wrap;
+            margin-top: size(8);
+            row-gap: size(4);
+
+            dl {
+                align-items: baseline;
+                display: flex;
+                gap: size(4);
+                margin: 0;
+
+                &:not(:has(*)) {
+                    display: none;
+                }
+
+                // O template já fornece "ID:"; não acrescentar outro sinal.
+                .entity-data__label::after {
+                    content: none;
+                }
+
+                .entity-data__data {
+                    background: none;
+                    min-height: 0;
+                    padding: 0;
+                }
+
+                .entity-data__value {
+                    font-size: inherit;
+                    line-height: inherit;
+                }
+            }
+        }
+    }
+
+    .controller-#{$controller}.action-single .single-1,
+    .controller-#{$controller}.action-edit .single-1 {
+        // Sem foto de capa o caminho fica sobre fundo claro: branco não dá leitura
+        .mc-breadcrumb:not(.mc-breadcrumb__hasCover) {
+            ul,
+            li,
+            a {
+                color: var(--mc-low-500);
+                text-shadow: none;
+            }
+        }
+
+        .tabs-component__button--active {
+            border-bottom-color: currentColor;
+
+            &::after {
+                background-color: currentColor;
+            }
+        }
+    }
+}

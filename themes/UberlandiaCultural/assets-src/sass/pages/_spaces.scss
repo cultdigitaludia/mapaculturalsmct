@@ -2,99 +2,7 @@
 
 .controller-space {
     &.action-single {
-        @include entity-single-base;
-
-        // Aba "Eventos": reaproveita a listagem de eventos, que fora da página
-        // de busca perde as margens, o fundo cinza e o espaçamento dos cards.
-        .tab-component.eventos {
-            background-color: var(--mc-gray-100);
-
-            .search__tabs--list {
-                margin: 0 auto;
-                max-width: size(1170);
-                padding: size(24) size(16) size(40);
-                width: 100%;
-
-                // Mantém o grid da listagem (sem ele as colunas voltam a ser
-                // floats e a seção colapsa) e dá a linha inteira aos cards,
-                // já que aqui não há coluna de filtros.
-                .search-list__filter {
-                    display: none;
-                }
-
-                .search-list__cards {
-                    float: none;
-                    grid-column: 1 / -1;
-                    max-width: none;
-                    width: 100%;
-                }
-
-                .occurrence-card {
-                    margin-bottom: size(16);
-                }
-            }
-        }
-
-        .entity-header .entity-header__single--content {
-            align-items: flex-start;
-            padding-top: size(24);
-            padding-bottom: size(24);
-
-            .rightSide {
-                column-gap: size(16);
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) max-content;
-                min-width: 0;
-                row-gap: size(12);
-            }
-
-            .entity-header__title {
-                grid-column: 1;
-                min-width: 0;
-            }
-
-            .metadata dl:not(.metadata__id),
-            .description,
-            .site {
-                grid-column: 1 / -1;
-            }
-
-            .metadata dl.metadata__id {
-                align-self: center;
-                grid-column: 2;
-                grid-row: 1;
-                justify-self: end;
-                white-space: nowrap;
-
-                // O template já fornece "ID:"; não acrescentar outro sinal.
-                .entity-data__label::after,
-                dt::after {
-                    content: none;
-                }
-            }
-
-            @include mobile {
-                align-items: center;
-                padding-top: size(20);
-                padding-bottom: size(16);
-
-                .rightSide {
-                    grid-template-columns: minmax(0, 1fr);
-                }
-
-                .metadata dl.metadata__id {
-                    grid-column: 1;
-                    grid-row: auto;
-                    justify-self: center;
-                }
-            }
-        }
-
-        .tabs-component__buttons {
-            margin-top: size(24);
-        }
-
-        .single-space{
+        .single-space {
             &__longdescription {
                 white-space: pre-line;
             }
@@ -217,6 +125,48 @@
                     font-size: size(16);
                     font-weight: 600;
                     line-height: size(22);
+                }
+            }
+        }
+    }
+
+    &.action-edit {
+        .edit-1 {
+            .edit-1__section-title,
+            .edit-1__section--social .mc-title {
+                color: var(--mc-spaces-500);
+            }
+
+            .tabs-component__button--active {
+                color: var(--mc-spaces-500);
+                border-bottom-color: var(--mc-spaces-500);
+            }
+        }
+
+        // Espaçamento entre abas principais e conteúdo / sub-abas
+        .edit-1.single-1,
+        .edit-1 {
+            .single-1__main-tabs > .tabs-component > .tabs-component__header {
+                margin-top: 0;
+            }
+
+            .single-1__main-tabs > .tabs-component > .tabs-component__panels {
+                padding-top: size(24);
+            }
+
+            .edit-1__inner-tabs {
+                padding-top: size(24);
+
+                > .tabs-component > .tabs-component__header {
+                    margin-top: 0;
+                }
+            }
+
+            .single-1__people.single-1__inner-tabs {
+                padding-top: size(24);
+
+                > .tabs-component > .tabs-component__header {
+                    margin-top: 0;
                 }
             }
         }

@@ -43,7 +43,14 @@ html:has(.mc-header-menu.mobile) {
                 font-weight: 600;
                 font-size: size(14);
                 line-height: size(14);
+                white-space: nowrap;
+                display: flex;
+                flex-direction: column;
+                gap: size(2);
+                align-items: flex-end;
                 max-width: clamp(size(112), calc(50vw - #{size(512)}), size(224));
+                min-width: size(80);
+                width: 100%;
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
