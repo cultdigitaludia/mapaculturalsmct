@@ -171,6 +171,15 @@ class Theme extends \MapasCulturais\Themes\BaseV2\Theme
             $initial_pseudo_query['@secao'] = 'espacos';
         });
 
+        // Project::setStartsOn() zera a hora quando recebe texto, mas preserva um
+        // DateTime. Converter antes mantém a hora informada no formulário.
+        $app->hook('<<PATCH|PUT>>(project.single):data, POST(project.index):data', function (&$data) {
+            $starts_on = $data['startsOn'] ?? null;
+            if (is_string($starts_on) && ($timestamp = strtotime($starts_on)) !== false) {
+                $data['startsOn'] = (new \DateTime())->setTimestamp($timestamp);
+            }
+        });
+
         $app->hook('component(mc-icon).iconset', function (&$iconset) {
             $iconset['panel-opportunities'] = 'material-symbols:campaign';
             $iconset['panel-registrations'] = 'material-symbols:assignment';
